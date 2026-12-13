@@ -1,0 +1,6 @@
+{
+  "name": "Ornament Valley — Route 66 Golden Hour",
+  "description": "A Pixar Cars-inspired 3D open-world desert driving experience along sunlit Route 66, Radiator Cap Peak, and the Cadillac Range.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
