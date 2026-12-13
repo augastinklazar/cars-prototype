@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TOWN_EXCLUSION_ZONES, TOWN_COLLIDERS } from './radiatorSprings.js';
+import { TOWN_EXCLUSION_ZONES, TOWN_PAVED_APRONS, TOWN_COLLIDERS } from './radiatorSprings.js';
 
 export const WORLD_SIZE = 1400;
 export const WORLD_HALF = WORLD_SIZE * 0.5;
@@ -324,9 +324,12 @@ export function getSurfaceType(x, z) {
   if (road.dist <= ROAD_HALF + 0.45) {
     return 'asphalt';
   }
-  // Paved concrete/terrazzo service aprons inside Radiator Springs town lots
-  if (x >= 6.8 && x <= 39.5 && z >= -4.5 && z <= 39.5) {
-    return 'asphalt';
+  // Data-driven paved concrete/terrazzo service aprons inside Radiator Springs town lots
+  for (let i = 0; i < TOWN_PAVED_APRONS.length; i++) {
+    const a = TOWN_PAVED_APRONS[i];
+    if (x >= a.minX && x <= a.maxX && z >= a.minZ && z <= a.maxZ) {
+      return 'asphalt';
+    }
   }
   const oval = queryDirtOval(x, z);
   if (oval.absDist <= DIRT_OVAL.trackWidth * 0.5 + 0.8) {

@@ -96,3 +96,60 @@ test("Flo's V8 Cafe town lot is flat with Route 66, paved on apron, and enforces
   assert.equal(hitMarquee.colliderName, "Flo's V8 Marquee Sign");
 });
 
+test("Cozy Cone Motel courtyard is flat, paved via TOWN_PAVED_APRONS, drivable, enforces colliders, and stays clear of Willy's Butte dirt spur", () => {
+  // Courtyard apron, cone cabins, and marquee sign sit dead-level with Route 66
+  for (const [x, z] of [
+    [-27, 36],
+    [-14.5, 35.0],
+    [-18.5, 53.5],
+    [-39.5, 34.5],
+    [-11.5, 48.0],
+  ]) {
+    const h = getTerrainHeight(x, z);
+    assert.ok(Math.abs(h) < 0.08, `Cozy Cone lot at (${x}, ${z}) should be flat near 0, got ${h}`);
+  }
+
+  // Data-driven TOWN_PAVED_APRONS classifies courtyard loop as asphalt
+  assert.equal(getSurfaceType(-14.5, 35.0), 'asphalt');
+  assert.equal(getSurfaceType(-23.5, 26.5), 'asphalt');
+  assert.equal(getSurfaceType(-31.5, 35.0), 'asphalt');
+
+  // Wide-open horseshoe drive-in lanes around the central planter are collision-free
+  for (const [x, z] of [
+    [-14.5, 35.0], // east entry lane off Route 66
+    [-23.5, 26.5], // north courtyard loop lane
+    [-31.5, 35.0], // west back courtyard loop lane
+    [-23.5, 44.5], // south courtyard loop lane
+  ]) {
+    assert.equal(
+      resolveWorldCollisions(x, z, 1.6).hit,
+      false,
+      `Courtyard loop at (${x}, ${z}) should be open and collision-free`,
+    );
+  }
+
+  // Office cone, guest cone, courtyard planter, and marquee sign colliders resolve crisply
+  const hitOffice = resolveWorldCollisions(-18.5, 48.0, 1.6);
+  assert.equal(hitOffice.hit, true);
+  assert.equal(hitOffice.colliderName, 'Cozy Cone Office');
+
+  const hitCabin4 = resolveWorldCollisions(-35.0, 34.5, 1.6);
+  assert.equal(hitCabin4.hit, true);
+  assert.equal(hitCabin4.colliderName, 'Cozy Cone Cabin 4');
+
+  const hitPlanter = resolveWorldCollisions(-19.2, 35.0, 1.6);
+  assert.equal(hitPlanter.hit, true);
+  assert.equal(hitPlanter.colliderName, 'Cozy Cone Courtyard Planter');
+
+  const hitSign = resolveWorldCollisions(-11.5, 46.2, 1.6);
+  assert.equal(hitSign.hit, true);
+  assert.equal(hitSign.colliderName, 'Cozy Cone Marquee Sign');
+
+  // Willy's Butte dirt spur at z = -20 remains completely unaffected (dirt_oval surface & collision-free)
+  for (const x of [-15, -35, -60]) {
+    assert.equal(getSurfaceType(x, -20), 'dirt_oval');
+    assert.equal(resolveWorldCollisions(x, -20, 1.6).hit, false);
+  }
+});
+
+
