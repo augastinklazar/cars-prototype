@@ -22,6 +22,14 @@ import {
 } from '../vehicle/physics.js';
 import { createChaseCamera } from '../camera/chaseCamera.js';
 import { createEngineAudio } from '../audio/engineAudio.js';
+import {
+  createGameplayState,
+  applyCourseStart,
+  getNextCourseId,
+  stepGameplayLoop,
+  getGameplayTelemetry,
+  createCheckpointVisuals,
+} from './gameplayLoop.js';
 
 function detectSoftwareWebGL() {
   try {
@@ -102,6 +110,10 @@ export function createDrivingEngine(containerEl, initialConfig, callbacks) {
   // 7. Procedural Web Audio V8 Engine Synth
   const engineAudio = createEngineAudio();
 
+  // 8. Phase 6A Time-Trial Checkpoints, Lap Timer & Drift Combo System
+  const gameplayState = createGameplayState();
+  const checkpointVisuals = createCheckpointVisuals(scene);
+
   // Pre-warm shaders once on hardware GPU
   if (!isSoftwareGl) {
     renderer.compile(scene, camera);
@@ -149,6 +161,8 @@ export function createDrivingEngine(containerEl, initialConfig, callbacks) {
         callbacks.onCameraChange?.(nextMode.label);
       } else if (code === 'KeyR' && isPlaying && !isPaused) {
         resetCar();
+      } else if (code === 'KeyT' && isPlaying && !isPaused) {
+        cycleCourse();
       } else if (code === 'KeyM') {
         toggleMute();
       }
@@ -197,7 +211,42 @@ export function createDrivingEngine(containerEl, initialConfig, callbacks) {
     }
   }
 
+  function emitImmediateTelemetry() {
+    callbacks.onTelemetry?.({
+      fps: smoothFps,
+      drawCalls: renderer.info.render.calls,
+      speedKmh: vehicleState.speedKmh,
+      surface: vehicleState.surface,
+      surfaceLabel: vehicleState.surfaceLabel,
+      isDrifting: vehicleState.isDrifting,
+      isBoosting: vehicleState.isBoosting,
+      nitroCharge: vehicleState.nitroCharge,
+      ...getGameplayTelemetry(gameplayState),
+    });
+  }
+
+  function startCourse(courseId) {
+    engineAudio.unlock();
+    const course = applyCourseStart(gameplayState, courseId, vehicleState);
+    if (course.startPose) {
+      getTerrainNormal(vehicleState.x, vehicleState.z, _terrainNormal);
+      heroCar.updateVisuals(0.016, vehicleState, _terrainNormal, elapsed);
+      chaseCamera.snapToPostcardFraming(vehicleState);
+    }
+    checkpointVisuals.update(gameplayState, elapsed);
+    emitImmediateTelemetry();
+    return course.id;
+  }
+
+  function cycleCourse() {
+    return startCourse(getNextCourseId(gameplayState.courseId));
+  }
+
   function resetCar() {
+    if (gameplayState.courseId !== 'free_roam') {
+      startCourse(gameplayState.courseId);
+      return;
+    }
     resetVehicleState(vehicleState);
     getTerrainNormal(vehicleState.x, vehicleState.z, _terrainNormal);
     heroCar.updateVisuals(0.016, vehicleState, _terrainNormal, 0);
@@ -300,12 +349,23 @@ export function createDrivingEngine(containerEl, initialConfig, callbacks) {
               hitstopTimer = 0.045;
             }
           }
+
+          const gpEvents = stepGameplayLoop(gameplayState, vehicleState, dt);
+          if (gpEvents.lapCompleted || gpEvents.raceFinished) {
+            engineAudio.playLapCompleteFanfare();
+          } else if (gpEvents.checkpointHit) {
+            engineAudio.playCheckpointChime();
+          }
+          if (gpEvents.driftBanked > 0) {
+            engineAudio.playDriftBankChime();
+          }
         }
       }
 
       getTerrainNormal(vehicleState.x, vehicleState.z, _terrainNormal);
       heroCar.updateVisuals(dt, vehicleState, _terrainNormal, elapsed);
       dustParticles.update(dt, vehicleState);
+      checkpointVisuals.update(gameplayState, elapsed);
       chaseCamera.update(dt, vehicleState, elapsed);
       lightingSky.update(elapsed, vehicleState.x, vehicleState.y, vehicleState.z, camera.position);
       engineAudio.update(vehicleState, isPlaying && !isPaused);
@@ -316,16 +376,7 @@ export function createDrivingEngine(containerEl, initialConfig, callbacks) {
     // Throttled HUD telemetry push (<= 10 Hz so React never churns at 60Hz)
     if (now - lastHudEmit > 110) {
       lastHudEmit = now;
-      callbacks.onTelemetry?.({
-        fps: smoothFps,
-        drawCalls: renderer.info.render.calls,
-        speedKmh: vehicleState.speedKmh,
-        surface: vehicleState.surface,
-        surfaceLabel: vehicleState.surfaceLabel,
-        isDrifting: vehicleState.isDrifting,
-        isBoosting: vehicleState.isBoosting,
-        nitroCharge: vehicleState.nitroCharge,
-      });
+      emitImmediateTelemetry();
     }
 
     if (isSoftwareGl) {
@@ -350,6 +401,7 @@ export function createDrivingEngine(containerEl, initialConfig, callbacks) {
 
     chaseCamera.dispose();
     engineAudio.dispose();
+    checkpointVisuals.dispose();
     dustParticles.dispose();
     heroCar.dispose();
     radiatorSprings.dispose();
@@ -373,6 +425,8 @@ export function createDrivingEngine(containerEl, initialConfig, callbacks) {
   return {
     setMode,
     resetCar,
+    startCourse,
+    cycleCourse,
     cycleCamera,
     toggleMute,
     applyVisualConfig,

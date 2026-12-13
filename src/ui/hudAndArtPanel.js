@@ -110,6 +110,230 @@ function Route66TitleEmblem() {
   );
 }
 
+function formatRaceTime(ms) {
+  const safe = Math.max(0, Math.round(ms || 0));
+  const minutes = Math.floor(safe / 60000);
+  const seconds = Math.floor((safe % 60000) / 1000);
+  const centis = Math.floor((safe % 1000) / 10);
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(centis).padStart(2, '0')}`;
+}
+
+/**
+ * Compact Top-Center Time Trial Pill + Directional Next-Gate Compass + Finish Ribbon
+ */
+function TimeTrialPill({ telemetry }) {
+  if (!telemetry || telemetry.courseId === 'free_roam') return null;
+
+  const cpDisplay = telemetry.raceFinished
+    ? telemetry.totalCheckpoints
+    : Math.min(telemetry.totalCheckpoints, (telemetry.checkpointIndex || 0) + 1);
+
+  return h(
+    'div',
+    {
+      className: 'flex flex-col items-center gap-1.5 select-none',
+      'data-testid': 'time-trial-pill',
+    },
+    h(
+      'div',
+      {
+        className: 'flex items-center gap-2.5 sm:gap-3 px-3.5 py-1.5 rounded-xl border-2 text-xs',
+        style: {
+          backgroundColor: 'rgba(26, 18, 15, 0.90)',
+          borderColor: telemetry.raceFinished ? '#FFD466' : '#E8A84C',
+          color: '#FDF4E3',
+          boxShadow: '0 8px 22px rgba(14, 6, 3, 0.55)',
+        },
+      },
+      // Course Name Badge
+      h(
+        'span',
+        { className: 'font-black uppercase tracking-wider text-[#FFD48A] whitespace-nowrap' },
+        telemetry.courseLabel,
+      ),
+      h('span', { className: 'text-[#614738]' }, '|'),
+      // Lap & Checkpoint Counter
+      h(
+        'span',
+        { className: 'font-extrabold uppercase tracking-wider text-[#F5E6D0] tabular-nums whitespace-nowrap' },
+        `LAP ${telemetry.lap}/${telemetry.totalLaps}`,
+      ),
+      h(
+        'span',
+        { className: 'font-bold uppercase tracking-wider text-[#CBB59B] tabular-nums whitespace-nowrap' },
+        `CP ${cpDisplay}/${telemetry.totalCheckpoints}`,
+      ),
+      h('span', { className: 'text-[#614738]' }, '|'),
+      // Live Tabular Race Clock
+      h(
+        'span',
+        {
+          className: 'font-mono text-sm font-black text-[#FFF8E6] tabular-nums',
+          'data-testid': 'race-timer',
+        },
+        formatRaceTime(telemetry.raceTimeMs),
+      ),
+      // Best Time (when available)
+      typeof telemetry.bestTimeMs === 'number'
+        ? h(
+            'span',
+            { className: 'hidden lg:inline font-mono text-[11px] font-bold text-[#9CE079] tabular-nums whitespace-nowrap' },
+            `BEST ${formatRaceTime(telemetry.bestTimeMs)}`,
+          )
+        : null,
+      // Directional Next-Gate Compass Arrow + Distance
+      !telemetry.raceFinished
+        ? h(
+            'div',
+            {
+              className: 'flex items-center gap-1.5 pl-1 border-l border-[#5C4436]',
+              title: 'Direction to next checkpoint',
+            },
+            h(
+              'div',
+              {
+                className: 'w-5 h-5 rounded-full flex items-center justify-center border border-[#FFD48A]/70 bg-[#3B261C]',
+              },
+              h(
+                'svg',
+                {
+                  viewBox: '0 0 16 16',
+                  className: 'w-3.5 h-3.5',
+                  style: { transform: `rotate(${telemetry.nextGateAngleDeg || 0}deg)` },
+                  'aria-hidden': 'true',
+                },
+                h('polygon', { points: '8,2 13,13 8,10.5 3,13', fill: '#42F5E8' }),
+              ),
+            ),
+            h(
+              'span',
+              { className: 'font-mono text-[11px] font-extrabold text-[#78FFF6] tabular-nums w-10 text-right' },
+              `${telemetry.nextGateDistM || 0}m`,
+            ),
+          )
+        : null,
+    ),
+    // Crisp Finish Banner with New Best Badge & Quick Controls
+    telemetry.raceFinished
+      ? h(
+          'div',
+          {
+            className: 'flex items-center gap-2.5 px-4 py-1.5 rounded-lg border-2 text-xs font-extrabold uppercase tracking-wider',
+            style: {
+              backgroundColor: 'rgba(217, 30, 24, 0.94)',
+              borderColor: '#FFE082',
+              color: '#FFF9EC',
+              boxShadow: '0 8px 20px rgba(24, 6, 3, 0.6)',
+            },
+            'data-testid': 'race-finish-banner',
+          },
+          h('span', null, `FINISH ${formatRaceTime(telemetry.raceTimeMs)}`),
+          telemetry.isNewBest
+            ? h(
+                'span',
+                { className: 'px-2 py-0.5 rounded bg-[#FFE082] text-[#2A140B] font-black text-[10px]' },
+                'NEW BEST!',
+              )
+            : null,
+          h('span', { className: 'text-[#FFE7B3] text-[11px] font-bold' }, 'Retry [R] · Next [T]'),
+        )
+      : null,
+  );
+}
+
+/**
+ * Compact Drift Score & Combo Callout rendered cleanly above the speedometer
+ */
+function DriftScoreCallout({ telemetry }) {
+  const livePts = telemetry.liveDriftPoints || 0;
+  const mult = telemetry.driftMultiplier || 1;
+  const banked = telemetry.lastBankedPoints || 0;
+  const total = telemetry.totalDriftScore || 0;
+  const lost = Boolean(telemetry.driftLost);
+
+  if (livePts <= 0 && banked <= 0 && !lost && total <= 0) return null;
+
+  return h(
+    'div',
+    { className: 'flex flex-col items-end gap-1 select-none', 'data-testid': 'drift-callout' },
+    livePts > 0
+      ? h(
+          'div',
+          {
+            className: 'px-3 py-1 rounded-lg border-2 flex flex-col items-end gap-1',
+            style: {
+              backgroundColor: 'rgba(217, 30, 24, 0.92)',
+              borderColor: '#FFE082',
+              color: '#FFF9EC',
+              boxShadow: '0 6px 16px rgba(20, 6, 3, 0.5)',
+            },
+          },
+          h(
+            'div',
+            { className: 'flex items-baseline gap-2 font-black tracking-wider uppercase' },
+            h('span', { className: 'text-[11px] text-[#FFE8A3]' }, 'DRIFT'),
+            h('span', { className: 'text-sm tabular-nums' }, `+${livePts.toLocaleString()}`),
+            h(
+              'span',
+              { className: 'px-1.5 py-0.5 rounded bg-[#FFE082] text-[#2B130A] text-[11px] font-black tabular-nums' },
+              `${mult}x`,
+            ),
+          ),
+          h(
+            'div',
+            { className: 'w-28 h-1 rounded-full overflow-hidden bg-[#59140E]' },
+            h('div', {
+              className: 'h-full origin-left bg-[#FFE082]',
+              style: { transform: `scaleX(${Math.max(0, Math.min(1, telemetry.comboGraceRatio || 0))})` },
+            }),
+          ),
+        )
+      : null,
+    banked > 0 && livePts === 0
+      ? h(
+          'div',
+          {
+            className: 'px-3 py-1 rounded-lg border-2 text-xs font-black uppercase tracking-wider tabular-nums',
+            style: {
+              backgroundColor: 'rgba(20, 110, 64, 0.92)',
+              borderColor: '#9CE079',
+              color: '#F4FFF2',
+            },
+          },
+          `+${banked.toLocaleString()} BANKED · +NITRO`,
+        )
+      : null,
+    lost && livePts === 0
+      ? h(
+          'div',
+          {
+            className: 'px-2.5 py-1 rounded-lg border text-[11px] font-black uppercase tracking-widest',
+            style: {
+              backgroundColor: 'rgba(130, 28, 22, 0.90)',
+              borderColor: '#FF8A75',
+              color: '#FFE5DE',
+            },
+          },
+          'DRIFT LOST',
+        )
+      : null,
+    total > 0
+      ? h(
+          'div',
+          {
+            className: 'px-2.5 py-0.5 rounded border text-[11px] font-extrabold uppercase tracking-wider tabular-nums',
+            style: {
+              backgroundColor: 'rgba(28, 19, 15, 0.86)',
+              borderColor: '#8B684C',
+              color: '#FFD48A',
+            },
+          },
+          `DRIFT SCORE ${total.toLocaleString()}`,
+        )
+      : null,
+  );
+}
+
 /**
  * Retro Route 66 Semi-Circular Analog + Digital Speedometer Dial
  */
@@ -471,6 +695,7 @@ export function HudAndArtPanel({
   onStart,
   onResume,
   onResetCar,
+  onCycleCourse,
   onToggleArtPanel,
   onCycleCamera,
   onToggleMute,
@@ -533,9 +758,36 @@ export function HudAndArtPanel({
             )
           : null,
       ),
+      // Top-Center Compact Time Trial Pill (visible only while racing a course)
+      gameState === 'playing' && telemetry.courseId !== 'free_roam'
+        ? h('div', { className: 'hidden md:flex flex-1 justify-center' }, h(TimeTrialPill, { telemetry }))
+        : null,
       h(
         'div',
         { className: 'flex items-center gap-1.5 pointer-events-auto' },
+        gameState === 'playing'
+          ? h(
+              'button',
+              {
+                type: 'button',
+                tabIndex: -1,
+                onClick: (e) => {
+                  e.currentTarget.blur();
+                  onCycleCourse?.();
+                },
+                'aria-label': 'Cycle Time Trial Course',
+                'data-testid': 'race-toggle-btn',
+                className:
+                  'px-2.5 py-1.5 rounded-lg border text-xs font-extrabold uppercase tracking-wider cursor-pointer transition-colors',
+                style: {
+                  backgroundColor: telemetry.courseId !== 'free_roam' ? '#D91E18' : 'rgba(26, 18, 15, 0.86)',
+                  borderColor: telemetry.courseId !== 'free_roam' ? '#FFE082' : '#E8A84C',
+                  color: '#FDF4E3',
+                },
+              },
+              'Race [T]',
+            )
+          : null,
         h(
           'button',
           {
@@ -692,17 +944,22 @@ export function HudAndArtPanel({
                   textShadow: '0 2px 5px rgba(24, 10, 4, 0.95)',
                 },
               },
-              'WASD / Arrows Drive · Space Drift · Shift Nitro · R Reset · Drag Orbit When Stopped',
+              'WASD / Arrows Drive · Space Drift · Shift Nitro · T Race · R Reset',
             ),
           ),
-          h(RetroSpeedometer, {
-            speedKmh: telemetry.speedKmh,
-            surface: telemetry.surface,
-            surfaceLabel: telemetry.surfaceLabel,
-            isDrifting: telemetry.isDrifting,
-            isBoosting: telemetry.isBoosting,
-            nitroCharge: telemetry.nitroCharge,
-          }),
+          h(
+            'div',
+            { className: 'flex flex-col items-end gap-2' },
+            h(DriftScoreCallout, { telemetry }),
+            h(RetroSpeedometer, {
+              speedKmh: telemetry.speedKmh,
+              surface: telemetry.surface,
+              surfaceLabel: telemetry.surfaceLabel,
+              isDrifting: telemetry.isDrifting,
+              isBoosting: telemetry.isBoosting,
+              nitroCharge: telemetry.nitroCharge,
+            }),
+          ),
         )
       : null,
 

@@ -106,6 +106,49 @@ export function createEngineAudio() {
     }
   }
 
+  function playTone(freq, startOffset, duration, type = 'triangle', peakGain = 0.24, endFreq = null) {
+    if (!isUnlocked || !ctx || isMuted || isPaused) return;
+    try {
+      const t0 = ctx.currentTime + startOffset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      if (endFreq !== null) {
+        osc.frequency.exponentialRampToValueAtTime(endFreq, t0 + duration);
+      }
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(peakGain, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(t0);
+      osc.stop(t0 + duration + 0.02);
+    } catch {
+      // Ignore
+    }
+  }
+
+  // Crisp ascending dual-tone bell for passing a checkpoint gate
+  function playCheckpointChime() {
+    playTone(659.25, 0.0, 0.14, 'triangle', 0.28); // E5
+    playTone(987.77, 0.07, 0.24, 'sine', 0.30); // B5
+  }
+
+  // Warm 3-note retro arcade brass/synth arpeggio for lap completion or race finish
+  function playLapCompleteFanfare() {
+    playTone(523.25, 0.0, 0.18, 'sawtooth', 0.18); // C5
+    playTone(659.25, 0.11, 0.20, 'sawtooth', 0.20); // E5
+    playTone(783.99, 0.22, 0.36, 'triangle', 0.28); // G5
+    playTone(1046.5, 0.24, 0.42, 'sine', 0.22); // C6 shimmer
+  }
+
+  // Snappy upbeat confirmation ping for cleanly banking a drift combo
+  function playDriftBankChime() {
+    playTone(587.33, 0.0, 0.11, 'sine', 0.24, 880.0); // D5 -> A5 glide
+    playTone(1174.66, 0.06, 0.18, 'triangle', 0.22); // D6 sparkle
+  }
+
   function update(state, activePlaying) {
     if (!isUnlocked || !ctx) return;
     const now = ctx.currentTime;
@@ -162,6 +205,9 @@ export function createEngineAudio() {
     unlock,
     update,
     playCollisionThud,
+    playCheckpointChime,
+    playLapCompleteFanfare,
+    playDriftBankChime,
     setMuted,
     setPaused,
     getMuted: () => isMuted,

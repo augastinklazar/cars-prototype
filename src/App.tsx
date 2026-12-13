@@ -27,6 +27,24 @@ export default function App() {
     isDrifting: false,
     isBoosting: false,
     nitroCharge: 1.0,
+    courseId: 'free_roam',
+    courseLabel: 'Free Roam',
+    lap: 0,
+    totalLaps: 0,
+    checkpointIndex: 0,
+    totalCheckpoints: 0,
+    raceTimeMs: 0,
+    bestTimeMs: null as number | null,
+    raceFinished: false,
+    isNewBest: false,
+    liveDriftPoints: 0,
+    driftMultiplier: 1,
+    comboGraceRatio: 0,
+    totalDriftScore: 0,
+    lastBankedPoints: 0,
+    driftLost: false,
+    nextGateAngleDeg: 0,
+    nextGateDistM: 0,
   });
 
   const gameStateRef = useRef<GameState>(gameState);
@@ -72,6 +90,10 @@ export default function App() {
 
   const handleResetCar = useCallback(() => {
     engineRef.current?.resetCar();
+  }, []);
+
+  const handleCycleCourse = useCallback(() => {
+    engineRef.current?.cycleCourse();
   }, []);
 
   const handleUpdateConfig = useCallback((section: string, key: string, value: number) => {
@@ -163,6 +185,7 @@ export default function App() {
         onStart={startDriving}
         onResume={resumeDriving}
         onResetCar={handleResetCar}
+        onCycleCourse={handleCycleCourse}
         onToggleArtPanel={toggleArtPanel}
         onCycleCamera={handleCycleCamera}
         onToggleMute={handleToggleMute}
