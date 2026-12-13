@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { TOWN_EXCLUSION_ZONES, TOWN_COLLIDERS } from './radiatorSprings.js';
 
 export const WORLD_SIZE = 1400;
 export const WORLD_HALF = WORLD_SIZE * 0.5;
@@ -271,7 +272,18 @@ export function getTerrainHeight(x, z) {
     h = h * (1 - spurBlend) + 0.15 * spurBlend;
   }
 
-  // 7. Route 66 Main Street & Scenic Loop roadbed flattening (highest priority)
+  // 7. Radiator Springs town lot flattening (keeps Flo's apron & future landmarks dead-level with Main Street)
+  for (let i = 0; i < TOWN_EXCLUSION_ZONES.length; i++) {
+    const zone = TOWN_EXCLUSION_ZONES[i];
+    const dist = Math.hypot(x - zone.x, z - zone.z);
+    if (dist < zone.radius + 14) {
+      const lotBlend = 1 - smoothstep(zone.radius, zone.radius + 14, dist);
+      const targetY = zone.flattenToY ?? 0;
+      h = h * (1 - lotBlend) + targetY * lotBlend;
+    }
+  }
+
+  // 8. Route 66 Main Street & Scenic Loop roadbed flattening (highest priority)
   const road = queryRoadDistance(x, z);
   if (road.dist < ROAD_HALF + 20) {
     const roadBlend = 1 - smoothstep(ROAD_HALF + 1.5, ROAD_HALF + 20.0, road.dist);
@@ -297,9 +309,23 @@ export function getTerrainNormal(x, z, out = new THREE.Vector3()) {
  * Determine driving surface type for distinct grip profiles & HUD badge:
  * 'asphalt' | 'dirt_oval' | 'desert'
  */
+function isInsideTownExclusion(x, z, pad = 0) {
+  for (let i = 0; i < TOWN_EXCLUSION_ZONES.length; i++) {
+    const zone = TOWN_EXCLUSION_ZONES[i];
+    if (Math.hypot(x - zone.x, z - zone.z) < zone.radius + pad) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function getSurfaceType(x, z) {
   const road = queryRoadDistance(x, z);
   if (road.dist <= ROAD_HALF + 0.45) {
+    return 'asphalt';
+  }
+  // Paved concrete/terrazzo service aprons inside Radiator Springs town lots
+  if (x >= 6.8 && x <= 39.5 && z >= -4.5 && z <= 39.5) {
     return 'asphalt';
   }
   const oval = queryDirtOval(x, z);
@@ -314,7 +340,7 @@ export function getSurfaceType(x, z) {
 }
 
 export function getWorldColliders() {
-  return LANDMARK_COLLIDERS;
+  return [...LANDMARK_COLLIDERS, ...TOWN_COLLIDERS];
 }
 
 /**
@@ -343,6 +369,67 @@ export function resolveWorldCollisions(x, z, radius = 1.6) {
         nz = dz * inv;
         colliderName = c.name;
         hit = true;
+      }
+    }
+  }
+
+  // Radiator Springs town building & roadside fixture colliders (circle or AABB)
+  for (let i = 0; i < TOWN_COLLIDERS.length; i++) {
+    const c = TOWN_COLLIDERS[i];
+    if (typeof c.radius === 'number') {
+      const dx = x - c.x;
+      const dz = z - c.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = c.radius + radius;
+      if (dist < minDist) {
+        const inv = dist > 1e-4 ? 1 / dist : 1;
+        const pen = minDist - dist;
+        if (pen > maxPen) {
+          maxPen = pen;
+          nx = dx * inv;
+          nz = dz * inv;
+          colliderName = c.name;
+          hit = true;
+        }
+      }
+    } else if (typeof c.hx === 'number' && typeof c.hz === 'number') {
+      const dx = x - c.x;
+      const dz = z - c.z;
+      const clampedX = Math.max(-c.hx, Math.min(c.hx, dx));
+      const clampedZ = Math.max(-c.hz, Math.min(c.hz, dz));
+      const diffX = dx - clampedX;
+      const diffZ = dz - clampedZ;
+      const dist = Math.hypot(diffX, diffZ);
+
+      if (dist < radius) {
+        let pen = 0;
+        let outNx = 0;
+        let outNz = 0;
+        if (dist > 1e-4) {
+          pen = radius - dist;
+          outNx = diffX / dist;
+          outNz = diffZ / dist;
+        } else {
+          // Vehicle center inside AABB: eject along shallowest axis
+          const penX = c.hx - Math.abs(dx) + radius;
+          const penZ = c.hz - Math.abs(dz) + radius;
+          if (penX < penZ) {
+            pen = penX;
+            outNx = dx >= 0 ? 1 : -1;
+            outNz = 0;
+          } else {
+            pen = penZ;
+            outNx = 0;
+            outNz = dz >= 0 ? 1 : -1;
+          }
+        }
+        if (pen > maxPen) {
+          maxPen = pen;
+          nx = outNx;
+          nz = outNz;
+          colliderName = c.name;
+          hit = true;
+        }
       }
     }
   }
@@ -914,6 +1001,7 @@ function buildInstancedDesertProps(textures, sandstoneMat) {
     const oval = queryDirtOval(x, z);
     if (oval.absDist < DIRT_OVAL.trackWidth * 0.5 + 3.5) continue;
     if (queryDirtSpur(x, z) < DIRT_SPUR.halfWidth + 2.5) continue;
+    if (isInsideTownExclusion(x, z, 2.5)) continue;
     if (resolveWorldCollisions(x, z, 3).hit) continue;
 
     // Concentrate extra sagebrush near Route 66 corridors so driving feels richly detailed
@@ -964,6 +1052,7 @@ function buildInstancedDesertProps(textures, sandstoneMat) {
     const oval = queryDirtOval(x, z);
     if (oval.absDist < DIRT_OVAL.trackWidth * 0.5 + 6.0) continue;
     if (queryDirtSpur(x, z) < DIRT_SPUR.halfWidth + 4.0) continue;
+    if (isInsideTownExclusion(x, z, 3.0)) continue;
     if (resolveWorldCollisions(x, z, 2).hit) continue;
 
     const y = getTerrainHeight(x, z);
@@ -1041,6 +1130,27 @@ function buildInstancedDesertProps(textures, sandstoneMat) {
     const rz = tx / len;
     const px = curr.x + rx * (ROAD_HALF + 4.4);
     const pz = curr.z + rz * (ROAD_HALF + 4.4);
+
+    // Skip utility poles inside Radiator Springs town lots or driveway apron openings
+    let blocksTownDriveway = isInsideTownExclusion(px, pz, 2.0);
+    if (!blocksTownDriveway) {
+      for (let zIdx = 0; zIdx < TOWN_EXCLUSION_ZONES.length; zIdx++) {
+        const zone = TOWN_EXCLUSION_ZONES[zIdx];
+        if (
+          typeof zone.drivewayMinZ === 'number' &&
+          typeof zone.drivewayMaxZ === 'number' &&
+          px > 0 &&
+          px < 26 &&
+          pz >= zone.drivewayMinZ &&
+          pz <= zone.drivewayMaxZ
+        ) {
+          blocksTownDriveway = true;
+          break;
+        }
+      }
+    }
+    if (blocksTownDriveway) continue;
+
     const py = getTerrainHeight(px, pz);
     const yaw = Math.atan2(rx, rz);
     poleAnchors.push({ x: px, y: py, z: pz, yaw, rx, rz });
@@ -1068,7 +1178,7 @@ function buildInstancedDesertProps(textures, sandstoneMat) {
     const a = poleAnchors[i];
     const b = poleAnchors[(i + 1) % poleAnchors.length];
     const dist = Math.hypot(b.x - a.x, b.z - a.z);
-    if (dist > 75) continue;
+    if (dist > 44) continue;
 
     for (const side of [-1.1, 1.1]) {
       const ax = a.x + Math.cos(a.yaw) * side;
@@ -1200,6 +1310,7 @@ function buildInstancedDesertProps(textures, sandstoneMat) {
     if (queryRoadDistance(x, z).dist < ROAD_HALF + 8) continue;
     if (queryDirtOval(x, z).absDist < DIRT_OVAL.trackWidth * 0.5 + 8) continue;
     if (queryDirtSpur(x, z) < DIRT_SPUR.halfWidth + 6) continue;
+    if (isInsideTownExclusion(x, z, 3.0)) continue;
     if (resolveWorldCollisions(x, z, 4).hit) continue;
     const y = getTerrainHeight(x, z);
     if (y > 22) continue;

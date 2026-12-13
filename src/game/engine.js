@@ -12,6 +12,7 @@ import {
 } from '../graphics/textures.js';
 import { createLightingAndSky } from '../graphics/lightingAndSky.js';
 import { createTerrainAndRoads, getTerrainNormal } from '../world/terrainAndRoads.js';
+import { createRadiatorSprings } from '../world/radiatorSprings.js';
 import { createHeroCar } from '../vehicle/heroCar.js';
 import {
   createVehicleState,
@@ -81,6 +82,9 @@ export function createDrivingEngine(containerEl, initialConfig, callbacks) {
 
   // 3. 1400m x 1400m Ornament Valley Terrain, Route 66, Banked Oval, Mesas & Instanced Props
   const world = createTerrainAndRoads(scene, textures);
+
+  // 3B. Radiator Springs Town Landmarks (Flo's V8 Cafe + modular expansion slot)
+  const radiatorSprings = createRadiatorSprings(scene, textures);
 
   // 4. Sculpted Pixar Hero Stock Race Car + Dust Particle Pool
   const heroCar = createHeroCar(scene, textures, initialConfig.carPaint, maxAniso);
@@ -348,6 +352,7 @@ export function createDrivingEngine(containerEl, initialConfig, callbacks) {
     engineAudio.dispose();
     dustParticles.dispose();
     heroCar.dispose();
+    radiatorSprings.dispose();
     world.dispose();
     lightingSky.dispose();
 

@@ -57,3 +57,42 @@ test('Landmark mesa colliders detect and push back penetrating positions', () =>
   const clearSpawn = resolveWorldCollisions(0, 120, 1.8);
   assert.equal(clearSpawn.hit, false);
 });
+
+test("Flo's V8 Cafe town lot is flat with Route 66, paved on apron, and enforces building colliders", () => {
+  // Lot apron & marquee base should sit flush at ~0 matching Main Street
+  for (const [x, z] of [
+    [24, 18],
+    [16.2, 17.5],
+    [11.5, 32.0],
+    [29.0, 16.5],
+  ]) {
+    const h = getTerrainHeight(x, z);
+    assert.ok(Math.abs(h) < 0.08, `Flo's lot at (${x}, ${z}) should be flat near 0, got ${h}`);
+  }
+
+  // Driving onto Flo's concrete apron reads smooth pavement grip
+  assert.equal(getSurfaceType(10.6, 18), 'asphalt');
+  assert.equal(getSurfaceType(19.0, 18), 'asphalt');
+
+  // Both west and inner drive-in lanes flanking the fuel island are open and collision-free
+  assert.equal(resolveWorldCollisions(10.6, 18, 1.6).hit, false);
+  assert.equal(resolveWorldCollisions(19.0, 18, 1.6).hit, false);
+
+  // Circular diner rotunda collider pushes car outward cleanly
+  const hitDiner = resolveWorldCollisions(21.2, 16.5, 1.6);
+  assert.equal(hitDiner.hit, true);
+  assert.equal(hitDiner.colliderName, "Flo's V8 Cafe Diner");
+  assert.ok(hitDiner.nx < -0.9, 'West side of rotunda should push car toward -X');
+
+  // Rectangular fuel pump island AABB collider resolves cleanly
+  const hitIsland = resolveWorldCollisions(13.0, 17.5, 1.6);
+  assert.equal(hitIsland.hit, true);
+  assert.equal(hitIsland.colliderName, "Flo's Fuel Pump Island");
+  assert.ok(hitIsland.nx < -0.9, 'West side of pump island should push car toward -X');
+
+  // Roadside marquee pole collider resolves cleanly
+  const hitMarquee = resolveWorldCollisions(11.5, 30.0, 1.6);
+  assert.equal(hitMarquee.hit, true);
+  assert.equal(hitMarquee.colliderName, "Flo's V8 Marquee Sign");
+});
+
