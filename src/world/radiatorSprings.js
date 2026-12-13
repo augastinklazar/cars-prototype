@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getTerrainHeight } from './terrainAndRoads.js';
+import {
+  NORTH_EXCLUSION_ZONES,
+  NORTH_PAVED_APRONS,
+  NORTH_COLLIDERS,
+  buildNorthLandmarks,
+} from './radiatorSpringsNorth.js';
 
 /**
  * Radiator Springs Town Exclusion Zones
  * Desert props (sagebrush, boulders, cacti) and utility poles skip these town lots.
- * Subsequent landmarks (Cozy Cone Motel, Luigi's Casa Della Tires, Town Hall) append cleanly here.
  */
 export const TOWN_EXCLUSION_ZONES = [
   {
@@ -24,6 +29,7 @@ export const TOWN_EXCLUSION_ZONES = [
     radius: 25,
     flattenToY: 0,
   },
+  ...NORTH_EXCLUSION_ZONES,
 ];
 
 /**
@@ -33,6 +39,7 @@ export const TOWN_EXCLUSION_ZONES = [
 export const TOWN_PAVED_APRONS = [
   { name: "Flo's V8 Cafe Apron", minX: 6.8, maxX: 39.5, minZ: -4.5, maxZ: 39.5 },
   { name: 'Cozy Cone Motel Courtyard', minX: -43.5, maxX: -6.8, minZ: 12.0, maxZ: 60.0 },
+  ...NORTH_PAVED_APRONS,
 ];
 
 /**
@@ -54,6 +61,7 @@ export const TOWN_COLLIDERS = [
   { name: 'Cozy Cone Cabin 6', x: -28.0, z: 17.5, radius: 3.7 },
   { name: 'Cozy Cone Courtyard Planter', x: -23.5, z: 35.0, radius: 3.5 },
   { name: 'Cozy Cone Marquee Sign', x: -11.5, z: 48.0, radius: 1.0 },
+  ...NORTH_COLLIDERS,
 ];
 
 /* ============================================================================
@@ -1623,8 +1631,8 @@ function buildCozyConeMotel(maxAnisotropy = 8) {
 
 /**
  * Mount the Radiator Springs Town Landmark System into the 3D scene.
- * Modular entry point for Flo's V8 Café (Phase 4A), Cozy Cone Motel (Phase 4B),
- * and future landmarks (Luigi's Casa Della Tires, Town Hall).
+ * Complete Phase 4 roster: Flo's V8 Café (4A), Cozy Cone Motel (4B),
+ * Luigi's Casa Della Tires & Town Hall / Stanley Statue (4C).
  */
 export function createRadiatorSprings(scene, textures) {
   const townGroup = new THREE.Group();
@@ -1633,18 +1641,24 @@ export function createRadiatorSprings(scene, textures) {
   const maxAnisotropy = textures?.asphalt?.map?.anisotropy || 8;
   const flos = buildFlosV8Cafe(maxAnisotropy);
   const cozyCone = buildCozyConeMotel(maxAnisotropy);
+  const north = buildNorthLandmarks(maxAnisotropy);
+
   townGroup.add(flos.group);
   townGroup.add(cozyCone.group);
+  townGroup.add(north.luigisGroup);
+  townGroup.add(north.townHallGroup);
 
   scene.add(townGroup);
 
-  const ownedTextures = [...flos.textures, ...cozyCone.textures];
+  const ownedTextures = [...flos.textures, ...cozyCone.textures, ...north.textures];
 
   return {
     townGroup,
     landmarks: {
       flosV8Cafe: flos.group,
       cozyConeMotel: cozyCone.group,
+      luigisTires: north.luigisGroup,
+      townHall: north.townHallGroup,
     },
     dispose() {
       townGroup.traverse((obj) => {

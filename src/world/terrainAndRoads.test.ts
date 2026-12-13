@@ -152,4 +152,100 @@ test("Cozy Cone Motel courtyard is flat, paved via TOWN_PAVED_APRONS, drivable, 
   }
 });
 
+test("Luigi's Casa Della Tires lot is flat, paved, drivable in front, and enforces shop & Leaning Tower colliders", () => {
+  // Service apron, tire shop, Leaning Tower, and roadside sign sit dead-level with Route 66
+  for (const [x, z] of [
+    [24, -56],
+    [15.5, -43.5],
+    [14.0, -57.0],
+    [11.5, -38.5],
+    [29.5, -57.0],
+  ]) {
+    const h = getTerrainHeight(x, z);
+    assert.ok(Math.abs(h) < 0.08, `Luigi's lot at (${x}, ${z}) should be flat near 0, got ${h}`);
+  }
+
+  // Data-driven TOWN_PAVED_APRONS classifies Luigi's service apron as asphalt
+  assert.equal(getSurfaceType(14.0, -57.0), 'asphalt');
+  assert.equal(getSurfaceType(18.0, -65.0), 'asphalt');
+
+  // Front service apron & drive-through lane are wide open and collision-free
+  for (const [x, z] of [
+    [14.0, -57.0],
+    [18.0, -64.0],
+    [10.0, -48.0],
+  ]) {
+    assert.equal(
+      resolveWorldCollisions(x, z, 1.6).hit,
+      false,
+      `Luigi's front service apron at (${x}, ${z}) should be open`,
+    );
+  }
+
+  // Main tire shop AABB collider & Leaning Tower of Tires circular collider resolve crisply
+  const hitShop = resolveWorldCollisions(22.2, -57.0, 1.6);
+  assert.equal(hitShop.hit, true);
+  assert.equal(hitShop.colliderName, "Luigi's Casa Della Tires Shop");
+  assert.ok(hitShop.nx < -0.9, 'West facade of Luigi shop should push car toward -X');
+
+  const hitTower = resolveWorldCollisions(13.0, -43.5, 1.6);
+  assert.equal(hitTower.hit, true);
+  assert.equal(hitTower.colliderName, 'Leaning Tower of Tires');
+
+  const hitSign = resolveWorldCollisions(11.5, -36.8, 1.6);
+  assert.equal(hitSign.hit, true);
+  assert.equal(hitSign.colliderName, "Luigi's Roadside Sign");
+});
+
+test("Town Hall & Stanley Statue plaza is flat, paved, drivable around Stanley, enforces colliders, and keeps Route 66 & dirt spur clear", () => {
+  // Civic plaza, courthouse, and Stanley fountain sit dead-level with Route 66
+  for (const [x, z] of [
+    [-28, -88],
+    [-15.5, -88],
+    [-23.2, -88],
+    [-35.5, -88],
+  ]) {
+    const h = getTerrainHeight(x, z);
+    assert.ok(Math.abs(h) < 0.08, `Town Hall lot at (${x}, ${z}) should be flat near 0, got ${h}`);
+  }
+
+  // Data-driven TOWN_PAVED_APRONS classifies civic plaza loop as asphalt
+  assert.equal(getSurfaceType(-23.2, -88.0), 'asphalt');
+  assert.equal(getSurfaceType(-15.5, -75.0), 'asphalt');
+  assert.equal(getSurfaceType(-15.5, -100.0), 'asphalt');
+
+  // Wide drivable civic plaza loop around the Stanley fountain is collision-free
+  for (const [x, z] of [
+    [-23.2, -88.0], // inner lane between Stanley fountain & Courthouse stairs
+    [-15.5, -75.0], // south plaza entry loop
+    [-15.5, -100.0], // north plaza loop
+    [0, -88.0], // Route 66 straightaway directly opposite Town Hall
+    [0, -56.0], // Route 66 straightaway directly opposite Luigi's
+  ]) {
+    assert.equal(
+      resolveWorldCollisions(x, z, 1.6).hit,
+      false,
+      `Plaza/highway corridor at (${x}, ${z}) should be collision-free`,
+    );
+  }
+
+  // Courthouse AABB collider & Stanley Statue fountain circular collider resolve crisply
+  const hitHall = resolveWorldCollisions(-26.0, -88.0, 1.6);
+  assert.equal(hitHall.hit, true);
+  assert.equal(hitHall.colliderName, 'Radiator Springs Town Hall');
+  assert.ok(hitHall.nx > 0.9, 'East facade of Town Hall should push car toward +X');
+
+  const hitFountain = resolveWorldCollisions(-10.5, -88.0, 1.6);
+  assert.equal(hitFountain.hit, true);
+  assert.equal(hitFountain.colliderName, 'Stanley Statue Fountain');
+  assert.ok(hitFountain.nx > 0.9, 'East rim of Stanley fountain should push car toward +X');
+
+  // Confirm Willy's Butte dirt spur at z = -20 stays completely clear of Town Hall
+  for (const x of [-15, -35, -60]) {
+    assert.equal(getSurfaceType(x, -20), 'dirt_oval');
+    assert.equal(resolveWorldCollisions(x, -20, 1.6).hit, false);
+  }
+});
+
+
 
